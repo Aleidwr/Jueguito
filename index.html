@@ -1,0 +1,120 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bomba coop</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#12161a;--pl:#1e252b;--me:#38424b;--tx:#e9e5d6;--am:#ffb627;--rd:#ef4444;font-family:'Chakra Petch',system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0 auto;background:var(--bg);color:var(--tx);min-height:100vh;padding:16px;max-width:520px}
+[hidden]{display:none!important}
+.rojo{--c:#e5383b}.azul{--c:#3a86ff}.amarillo{--c:#ffd60a}.blanco{--c:#f4f4f0}.negro{--c:#151515;--t:#fff}.verde{--c:#2fbf71}
+h1{font-size:2.8rem;margin:.3em 0 .1em}p{line-height:1.45}
+input,button{font:inherit;border-radius:8px;border:2px solid var(--me);background:var(--pl);color:var(--tx);padding:12px;width:100%}
+button{background:var(--am);color:#111;border:0;font-weight:700;cursor:pointer}
+button.ghost{background:var(--pl);color:var(--tx);border:2px solid var(--me)}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;margin:8px 0}#err{color:var(--rd);min-height:1.4em}
+#rc{font-size:3rem;letter-spacing:.08em;text-align:center;margin:.2em 0;font-variant-numeric:tabular-nums}
+#qr{display:block;width:200px;background:#fff;margin:8px auto;border-radius:8px}
+ul{padding:0;list-style:none}li{padding:10px 12px;background:var(--pl);border-radius:8px;margin:6px 0}
+.bar{display:flex;justify-content:space-between;align-items:center;background:#000;border:2px solid var(--me);border-radius:10px;padding:6px 14px;position:sticky;top:8px;z-index:2}
+#tm{font-size:2.6rem;color:var(--am);font-weight:700;font-variant-numeric:tabular-nums}#tm.low{color:var(--rd)}#st{font-size:1.4rem;color:var(--rd);letter-spacing:.1em}
+.mod{background:var(--pl);border:2px solid var(--me);border-radius:10px;padding:12px;margin:12px 0}.mod h3{margin:0 0 8px}
+.mod.solved{opacity:.5;pointer-events:none;border-color:#2fbf71}.mod.solved h3::after{content:' ✓'}
+.mod.paper{background:#ece6d3;color:#1b1b1b}.paper p{margin:.5em 0}
+.k{background:var(--c);color:var(--t,#111);padding:0 .4em;border-radius:4px;border:1px solid #0005}
+.wire{display:block;height:14px;margin:16px 0;border:0;border-radius:7px;background:var(--c);padding:0}
+.wire.cut{background:linear-gradient(90deg,var(--c) 40%,transparent 40% 60%,var(--c) 60%)}
+.big{width:130px;height:130px;border-radius:50%;background:var(--c);color:#111;border:6px solid #0006;display:grid;place-items:center;margin:8px auto;font-weight:700;touch-action:none;user-select:none;-webkit-user-select:none}
+.strip{height:12px;border-radius:6px;background:#333}.strip.lit{background:var(--c)}
+.pads,.syms{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pad{height:64px;background:var(--c);opacity:.4}.pad.on{opacity:1}.dots{text-align:center;margin:6px 0 0}
+.sy{font-size:2rem;background:#000;color:var(--am)}.sy.hit{background:#2fbf71;color:#111}
+.whs{display:flex;gap:6px}.wh{flex:1;text-align:center}.wh output{display:block;font-size:1.8rem;background:#000;color:var(--am);padding:6px;margin:4px 0;border-radius:6px}.wh button{padding:6px}
+.leds{display:flex;gap:10px;justify-content:center;margin:8px}.led{width:22px;height:22px;border-radius:50%;background:#333}.led.on{background:var(--am)}
+.sws{display:flex;gap:8px}.sw{flex:1;height:70px;background:#000;color:#999;padding:0}.sw.on{background:var(--am);color:#111}
+body.hit{animation:hit .3s}@keyframes hit{50%{background:#5a1010}}
+#over{position:fixed;inset:0;background:#000e;display:grid;place-content:center;text-align:center;padding:24px;gap:10px;z-index:5}
+@media(prefers-reduced-motion:reduce){body.hit{animation:none}}
+</style></head><body>
+<main id="home" class="scr">
+  <h1>Bomba coop</h1><p>Uno ve la bomba. Los demás tienen el manual. Hablen rápido.</p>
+  <input id="name" placeholder="Tu apodo" maxlength="12" autocomplete="off">
+  <div class="row"><input id="code" placeholder="Código de sala" inputmode="numeric" maxlength="6"><button id="join" style="width:40%">Unirme</button></div>
+  <button id="create" class="ghost">Crear sala</button><p id="err"></p>
+</main>
+<main id="lobby" class="scr" hidden>
+  <div id="rc"></div><img id="qr" alt="QR para unirse"><p style="text-align:center">Escanea el QR o entra al sitio e ingresa el código.</p>
+  <ul id="pl"></ul><button id="start">Empezar partida</button><p id="wait" style="text-align:center"></p>
+</main>
+<main id="game" class="scr" hidden>
+  <div class="bar"><span id="tm">5:00</span><span id="st">□□□</span></div>
+  <p id="role"></p><div id="board"></div>
+</main>
+<div id="over" hidden><h1 id="ot"></h1><p id="om"></p><button id="back">Volver a la sala</button></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const S=io(),$=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const show=n=>$$('.scr').forEach(e=>e.hidden=e.id!==n);
+const fmt=v=>`${v/60|0}:${String(v%60).padStart(2,'0')}`;
+let G=null,R=null,off=0;
+const q0=new URLSearchParams(location.search).get('sala');if(q0)$('#code').value=q0.replace(/\D/g,'').slice(0,6);
+const name=()=>$('#name').value.trim().slice(0,12)||'Jugador';
+$('#create').onclick=()=>S.emit('create',name());
+$('#join').onclick=()=>S.emit('join',$('#code').value,name(),r=>{$('#err').textContent=r.err||''});
+$('#start').onclick=()=>S.emit('start');
+$('#back').onclick=()=>{G=null;$('#over').hidden=true;R&&drawLobby()};
+function drawLobby(){show('lobby');$('#rc').textContent=R.code.replace(/(\d{3})(\d{3})/,'$1 $2');$('#qr').src=`/qr/${R.code}.svg`;
+  $('#pl').innerHTML='';R.players.forEach(n=>{const l=document.createElement('li');l.textContent=n;$('#pl').append(l)});
+  const h=S.id===R.host;$('#start').hidden=!h;$('#start').disabled=R.players.length<2;
+  $('#wait').textContent=h?(R.players.length<2?'Necesitas al menos 2 jugadores (máx. 4).':''):'Esperando al anfitrión…'}
+S.on('room',r=>{R=r;if(!G)drawLobby()});
+
+const MOD=[
+ v=>v.wires.map((c,i)=>`<button class="wire ${c}" data-a="cut" data-i="${i}" aria-label="Cable ${c}"></button>`).join(''),
+ v=>`<div class="big ${v.color}">${v.label}</div><div id="strip" class="strip ${v.strip}"></div><p>Toca para pulsar rápido. Mantén para ver la tira.</p>`,
+ v=>`<div class="pads">${['rojo','azul','verde','amarillo'].map(c=>`<button class="pad ${c}" data-a="pad" data-c="${c}" aria-label="${c}"></button>`).join('')}</div><p class="dots">○○○○</p>`,
+ v=>`<div class="syms">${v.syms.map(s=>`<button class="sy" data-a="sym">${s}</button>`).join('')}</div>`,
+ v=>`<div class="whs">${v.wheels.map((w,k)=>`<div class="wh" data-k="${k}" data-i="0"><button data-a="up">▲</button><output>${w[0]}</output><button data-a="dn">▼</button></div>`).join('')}</div><button data-a="send" style="margin-top:8px">Enviar contraseña</button>`,
+ v=>`<div class="leds">${[...v.lights].map(b=>`<i class="led ${b==1?'on':''}"></i>`).join('')}</div><div class="sws">${'x'.repeat(5).split('').map(()=>`<button class="sw" data-a="sw">▼</button>`).join('')}</div><button data-a="ok" style="margin-top:8px">Confirmar</button>`
+];
+S.on('init',d=>{
+  G={...d,p3:0,strikes:0};off=d.now-Date.now();show('game');$('#over').hidden=true;$('#st').textContent='□□□';
+  const b=$('#board');b.innerHTML='';
+  if(d.role==='defuser'){
+    $('#role').textContent='Tú desactivas. Describe lo que ves: el manual lo tienen los demás.';
+    d.views.forEach((v,i)=>{const c=document.createElement('section');c.className='mod';c.id='m'+i;c.innerHTML=`<h3>${d.titles[i]}</h3>`+MOD[i](v);b.append(c)});
+    setTimeout(flash,800);
+  }else{
+    $('#role').textContent=`${d.defuser} desactiva la bomba. Tú tienes estos capítulos; los demás están en manos de: ${[...new Set(d.holders)].join(', ')}.`;
+    d.chapters.forEach(ch=>{const c=document.createElement('section');c.className='mod paper';c.id='m'+ch.i;c.innerHTML=`<h3>${ch.title}</h3>`+ch.html;b.append(c)});
+  }
+});
+const act=(mod,o)=>S.emit('act',{mod,...o});
+$('#board').addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||!G)return;const a=t.dataset.a;
+  if(a==='cut'){t.classList.add('cut');act(0,{i:+t.dataset.i})}
+  if(a==='pad')act(2,{c:t.dataset.c});
+  if(a==='sym'){G.last=t;act(3,{s:t.textContent})}
+  if(a==='up'||a==='dn'){const c=t.closest('.wh'),L=G.views[4].wheels[c.dataset.k],i=(+c.dataset.i+(a==='up'?1:L.length-1))%L.length;c.dataset.i=i;c.querySelector('output').textContent=L[i]}
+  if(a==='send')act(4,{w:$$('#m4 output').map(o=>o.textContent).join('')});
+  if(a==='sw'){t.classList.toggle('on');t.textContent=t.classList.contains('on')?'▲':'▼'}
+  if(a==='ok')act(5,{st:$$('#m5 .sw').map(x=>+x.classList.contains('on')).join('')});
+});
+const bd=$('#board');
+bd.addEventListener('contextmenu',e=>e.preventDefault());
+bd.addEventListener('pointerdown',e=>{const t=e.target.closest('.big');if(!t||!G)return;t.setPointerCapture(e.pointerId);G.pd=Date.now();G.hold=setTimeout(()=>$('#strip').classList.add('lit'),500)});
+bd.addEventListener('pointerup',e=>{if(!G||!G.pd)return;clearTimeout(G.hold);const held=Date.now()-G.pd>500;G.pd=0;$('#strip').classList.remove('lit');act(1,{kind:held?'release':'tap'})});
+bd.addEventListener('pointercancel',()=>{if(G){clearTimeout(G.hold);G.pd=0;$('#strip')?.classList.remove('lit')}});
+
+function flash(){if(!G||G.role!=='defuser'||$('#m2').classList.contains('solved'))return;
+  G.views[2].seq.forEach((c,i)=>setTimeout(()=>{const p=$(`#m2 [data-c=${c}]`);if(!p)return;p.classList.add('on');setTimeout(()=>p.classList.remove('on'),450)},i*700))}
+setInterval(flash,5000);
+setInterval(()=>{if(!G)return;const r=Math.max(0,Math.ceil((G.endsAt-Date.now()-off)/1000));$('#tm').textContent=fmt(r);$('#tm').classList.toggle('low',r<=30)},250);
+
+S.on('status',s=>{if(!G)return;
+  $('#st').textContent='■'.repeat(s.strikes)+'□'.repeat(3-s.strikes);
+  if(s.strikes>G.strikes){navigator.vibrate&&navigator.vibrate(250);document.body.classList.add('hit');setTimeout(()=>document.body.classList.remove('hit'),300)}
+  G.strikes=s.strikes;
+  s.solved.forEach((v,i)=>{const m=$('#m'+i);m&&m.classList.toggle('solved',v)});
+  const d=$('#m2 .dots');d&&(d.textContent='●'.repeat(s.p2)+'○'.repeat(4-s.p2));
+  if(G.last&&s.p3>G.p3)G.last.classList.add('hit');
+  if(s.p3===0)$$('#m3 .sy').forEach(x=>x.classList.remove('hit'));
+  G.p3=s.p3;
+});
+S.on('over',o=>{$('#ot').textContent=o.won?'Bomba desactivada':'Boom';$('#om').textContent=o.reason;$('#over').hidden=false});
+</script></body></html>
